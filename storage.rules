@@ -1,0 +1,40 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check file size (max 15MB)
+    function isValidSize() {
+      return request.resource.size <= 15 * 1024 * 1024;
+    }
+    
+    // Helper function to check if file is an image
+    function isImage() {
+      return request.resource.contentType.matches('image/png') ||
+             request.resource.contentType.matches('image/jpeg');
+    }
+    
+    // User uploads - users can only upload to their own folder
+    match /uploads/{userId}/{jobId}/{filename} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && 
+                     request.auth.uid == userId &&
+                     isValidSize() &&
+                     isImage();
+    }
+    
+    // Build results - users can only read their own results
+    match /results/{userId}/{jobId}/{filename} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if false; // Only server can write results
+    }
+    
+    // Deny all other access by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
